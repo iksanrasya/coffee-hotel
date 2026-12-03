@@ -58,14 +58,22 @@
         <div style="margin-top:16px">{{ $sessions->links() }}</div>
     </div>
     @if (!$activeSession)
-        <div class="modal" id="start-modal">
+        <div class="modal{{ $errors->has('attendant_name') ? ' open' : '' }}" id="start-modal">
             <div class="modal-box">
                 <div class="modal-head">
                     <h2 style="margin:0">Mulai Sesi Kasir</h2><button class="btn btn-secondary" type="button"
                         data-close-modal>×</button>
                 </div>
                 <form method="POST" action="{{ route('sessions.store') }}">@csrf
-                    <p class="muted">Sesi akan tercatat atas nama {{ auth()->user()->name }}.</p>
+                    <p class="muted">Masukkan nama penjaga kasir untuk sesi ini.</p>
+                    <div class="field" style="margin-bottom:14px">
+                        <label for="attendant_name">Nama penjaga kasir</label>
+                        <input id="attendant_name" name="attendant_name" type="text" maxlength="255"
+                            value="{{ old('attendant_name') }}" placeholder="Contoh: Iksan" required>
+                        @error('attendant_name')
+                            <small role="alert" style="color:#a33e32">{{ $message }}</small>
+                        @enderror
+                    </div>
                     <h3>Stok awal menu</h3>
                     <div style="display:grid;gap:8px">
                         @foreach ($menus as $menu)

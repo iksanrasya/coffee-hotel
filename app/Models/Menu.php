@@ -11,7 +11,7 @@ class Menu extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['category_id', 'name', 'price', 'is_active'];
+    protected $fillable = ['category_id', 'name', 'price', 'image_path', 'is_active'];
 
     protected function casts(): array
     {

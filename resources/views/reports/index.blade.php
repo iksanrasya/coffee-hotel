@@ -4,7 +4,7 @@
     <div class="topbar">
         <div>
             <h1>Laporan Keuangan</h1>
-            <div class="muted">{{ $startDate->isoFormat('D MMM YYYY') }} - {{ $endDate->isoFormat('D MMM YYYY') }}</div>
+            <div class="muted">{{ $startDate->locale('id')->isoFormat('D MMM YYYY') }} - {{ $endDate->locale('id')->isoFormat('D MMM YYYY') }}</div>
         </div><a class="btn btn-primary" href="{{ route('reports.export', request()->query()) }}">Download Excel (.xlsx)</a>
     </div>
     <form class="toolbar" method="GET">
@@ -13,11 +13,14 @@
                 <option value="week" @selected(request('period') === 'week')>Minggu ini</option>
                 <option value="month" @selected(request('period', 'month') === 'month')>Bulan ini</option>
                 <option value="year" @selected(request('period') === 'year')>Tahun ini</option>
+                <option value="custom" @selected(request('period') === 'custom')>Rentang khusus</option>
             </select></div>
         <div class="field"><label>Dari</label><input type="date" name="start_date"
-                value="{{ request('start_date', $startDate->toDateString()) }}"></div>
+                value="{{ request('period') === 'custom' ? request('start_date', $startDate->toDateString()) : $startDate->toDateString() }}">
+        </div>
         <div class="field"><label>Sampai</label><input type="date" name="end_date"
-                value="{{ request('end_date', $endDate->toDateString()) }}"></div>
+                value="{{ request('period') === 'custom' ? request('end_date', $endDate->toDateString()) : $endDate->toDateString() }}">
+        </div>
         <button class="btn btn-secondary" type="submit">Tampilkan</button>
     </form>
     <div class="grid-3">

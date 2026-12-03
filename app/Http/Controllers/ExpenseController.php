@@ -8,25 +8,34 @@ use App\Models\SalesSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class ExpenseController extends Controller
 {
     public function index(Request $request): View
     {
+        $filters = $request->validate([
+            'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')->where('type', 'expense')],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'search' => ['nullable', 'string', 'max:255'],
+        ], [
+            'category_id.exists' => 'Pilih kategori pengeluaran yang valid.',
+        ]);
         $query = Expense::query()->with(['category', 'salesSession']);
 
-        if ($request->filled('category_id')) {
-            $query->where('category_id', $request->integer('category_id'));
+        if (isset($filters['category_id'])) {
+            $query->where('category_id', $filters['category_id']);
         }
-        if ($request->filled('start_date')) {
-            $query->whereDate('expense_date', '>=', $request->date('start_date'));
+        if (isset($filters['start_date'])) {
+            $query->whereDate('expense_date', '>=', $filters['start_date']);
         }
-        if ($request->filled('end_date')) {
-            $query->whereDate('expense_date', '<=', $request->date('end_date'));
+        if (isset($filters['end_date'])) {
+            $query->whereDate('expense_date', '<=', $filters['end_date']);
         }
-        if ($request->filled('search')) {
-            $query->where('description', 'like', '%' . $request->string('search')->trim()->toString() . '%');
+        if (isset($filters['search'])) {
+            $query->where('description', 'like', '%'.trim($filters['search']).'%');
         }
 
         return view('expenses.index', [
@@ -39,12 +48,14 @@ class ExpenseController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'category_id' => ['required', 'integer', 'exists:categories,id'],
+            'category_id' => ['required', 'integer', Rule::exists('categories', 'id')->where('type', 'expense')],
             'sales_session_id' => ['nullable', 'integer', 'exists:sales_sessions,id'],
             'description' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:99999999999999.99'],
             'expense_date' => ['required', 'date'],
             'proof_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ], [
+            'category_id.exists' => 'Pilih kategori pengeluaran yang valid.',
         ]);
 
         if ($request->hasFile('proof_image')) {
@@ -59,12 +70,14 @@ class ExpenseController extends Controller
     public function update(Request $request, Expense $expense): RedirectResponse
     {
         $validated = $request->validate([
-            'category_id' => ['required', 'integer', 'exists:categories,id'],
+            'category_id' => ['required', 'integer', Rule::exists('categories', 'id')->where('type', 'expense')],
             'sales_session_id' => ['nullable', 'integer', 'exists:sales_sessions,id'],
             'description' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:99999999999999.99'],
             'expense_date' => ['required', 'date'],
             'proof_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ], [
+            'category_id.exists' => 'Pilih kategori pengeluaran yang valid.',
         ]);
 
         if ($request->hasFile('proof_image')) {

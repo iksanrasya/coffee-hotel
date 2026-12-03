@@ -125,7 +125,7 @@ class ReportController extends Controller
 
         $totalRevenue = (float) $sales->sum('subtotal');
         $totalExpenses = (float) $expenses->sum('amount');
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = new Spreadsheet;
         $spreadsheet->getProperties()
             ->setCreator('Coffee Hotel')
             ->setTitle('Laporan Keuangan Coffee Hotel')
@@ -136,7 +136,7 @@ class ReportController extends Controller
         $this->setText($summary, 'A1', 'Laporan Keuangan Coffee Hotel');
         $summary->mergeCells('A1:B1');
         $this->setText($summary, 'A2', 'Periode');
-        $this->setText($summary, 'B2', $startDate->format('d/m/Y') . ' - ' . $endDate->format('d/m/Y'));
+        $this->setText($summary, 'B2', $startDate->format('d/m/Y').' - '.$endDate->format('d/m/Y'));
         $this->setText($summary, 'A4', 'Metrik');
         $this->setText($summary, 'B4', 'Nilai');
         $this->setText($summary, 'A5', 'Total Pendapatan');
@@ -165,16 +165,16 @@ class ReportController extends Controller
         $salesSheet->setTitle('Penjualan');
         $salesHeaders = ['Waktu', 'Kasir', 'Menu', 'Jumlah', 'Harga Satuan', 'Subtotal'];
         foreach ($salesHeaders as $index => $header) {
-            $this->setText($salesSheet, Coordinate::stringFromColumnIndex($index + 1) . '1', $header);
+            $this->setText($salesSheet, Coordinate::stringFromColumnIndex($index + 1).'1', $header);
         }
         foreach ($sales as $index => $sale) {
             $row = $index + 2;
-            $this->setText($salesSheet, 'A' . $row, $sale->sold_at->format('d/m/Y H:i'));
-            $this->setText($salesSheet, 'B' . $row, $sale->salesSession?->attendant_name ?? '');
-            $this->setText($salesSheet, 'C' . $row, $sale->orderItem?->menu_name ?? $sale->sessionMenu?->menu_name ?? '');
-            $salesSheet->setCellValue('D' . $row, $sale->quantity);
-            $salesSheet->setCellValue('E' . $row, (float) $sale->price);
-            $salesSheet->setCellValue('F' . $row, (float) $sale->subtotal);
+            $this->setText($salesSheet, 'A'.$row, $sale->sold_at->format('d/m/Y H:i'));
+            $this->setText($salesSheet, 'B'.$row, $sale->salesSession?->attendant_name ?? '');
+            $this->setText($salesSheet, 'C'.$row, $sale->orderItem?->menu_name ?? $sale->sessionMenu?->menu_name ?? '');
+            $salesSheet->setCellValue('D'.$row, $sale->quantity);
+            $salesSheet->setCellValue('E'.$row, (float) $sale->price);
+            $salesSheet->setCellValue('F'.$row, (float) $sale->subtotal);
         }
         $this->styleDataSheet($salesSheet, count($salesHeaders), $sales->count() + 1);
         $salesSheet->getColumnDimension('A')->setWidth(20);
@@ -184,7 +184,7 @@ class ReportController extends Controller
         $salesSheet->getColumnDimension('E')->setWidth(18);
         $salesSheet->getColumnDimension('F')->setWidth(18);
         if ($sales->isNotEmpty()) {
-            $salesSheet->getStyle('E2:F' . ($sales->count() + 1))
+            $salesSheet->getStyle('E2:F'.($sales->count() + 1))
                 ->getNumberFormat()->setFormatCode('"Rp" #,##0.00;[Red]-"Rp" #,##0.00');
         }
 
@@ -192,15 +192,15 @@ class ReportController extends Controller
         $expensesSheet->setTitle('Pengeluaran');
         $expenseHeaders = ['Tanggal', 'Kasir', 'Deskripsi', 'Kategori', 'Jumlah'];
         foreach ($expenseHeaders as $index => $header) {
-            $this->setText($expensesSheet, Coordinate::stringFromColumnIndex($index + 1) . '1', $header);
+            $this->setText($expensesSheet, Coordinate::stringFromColumnIndex($index + 1).'1', $header);
         }
         foreach ($expenses as $index => $expense) {
             $row = $index + 2;
-            $this->setText($expensesSheet, 'A' . $row, $expense->expense_date->format('d/m/Y'));
-            $this->setText($expensesSheet, 'B' . $row, $expense->salesSession?->attendant_name ?? '');
-            $this->setText($expensesSheet, 'C' . $row, $expense->description);
-            $this->setText($expensesSheet, 'D' . $row, $expense->category?->name ?? '');
-            $expensesSheet->setCellValue('E' . $row, (float) $expense->amount);
+            $this->setText($expensesSheet, 'A'.$row, $expense->expense_date->format('d/m/Y'));
+            $this->setText($expensesSheet, 'B'.$row, $expense->salesSession?->attendant_name ?? '');
+            $this->setText($expensesSheet, 'C'.$row, $expense->description);
+            $this->setText($expensesSheet, 'D'.$row, $expense->category?->name ?? '');
+            $expensesSheet->setCellValue('E'.$row, (float) $expense->amount);
         }
         $this->styleDataSheet($expensesSheet, count($expenseHeaders), $expenses->count() + 1);
         $expensesSheet->getColumnDimension('A')->setWidth(16);
@@ -209,11 +209,11 @@ class ReportController extends Controller
         $expensesSheet->getColumnDimension('D')->setWidth(24);
         $expensesSheet->getColumnDimension('E')->setWidth(18);
         if ($expenses->isNotEmpty()) {
-            $expensesSheet->getStyle('E2:E' . ($expenses->count() + 1))
+            $expensesSheet->getStyle('E2:E'.($expenses->count() + 1))
                 ->getNumberFormat()->setFormatCode('"Rp" #,##0.00;[Red]-"Rp" #,##0.00');
         }
 
-        $filename = 'laporan-coffee-hotel-' . $startDate->toDateString() . '-sd-' . $endDate->toDateString() . '.xlsx';
+        $filename = 'laporan-coffee-hotel-'.$startDate->toDateString().'-sd-'.$endDate->toDateString().'.xlsx';
 
         return response()->streamDownload(function () use ($spreadsheet) {
             (new Xlsx($spreadsheet))->save('php://output');
@@ -240,21 +240,30 @@ class ReportController extends Controller
     private function styleDataSheet(Worksheet $sheet, int $columnCount, int $lastRow): void
     {
         $lastColumn = Coordinate::stringFromColumnIndex($columnCount);
-        $this->styleHeader($sheet, 'A1:' . $lastColumn . '1');
+        $this->styleHeader($sheet, 'A1:'.$lastColumn.'1');
         $sheet->freezePane('A2');
         if ($lastRow > 1) {
-            $sheet->setAutoFilter('A1:' . $lastColumn . $lastRow);
+            $sheet->setAutoFilter('A1:'.$lastColumn.$lastRow);
         }
     }
 
     private function resolveDateRange(Request $request): array
     {
-        $period = $request->string('period')->toString();
-        $start = $request->date('start_date');
-        $end = $request->date('end_date');
+        $validated = $request->validate([
+            'period' => ['nullable', 'in:today,week,month,year,custom'],
+        ]);
+        $period = $validated['period'] ?? 'month';
 
-        if ($start && $end) {
-            return [$start->copy()->startOfDay(), $end->copy()->endOfDay()];
+        if ($period === 'custom') {
+            $dates = $request->validate([
+                'start_date' => ['required', 'date', 'before_or_equal:end_date'],
+                'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            ]);
+
+            return [
+                Carbon::parse($dates['start_date'])->startOfDay(),
+                Carbon::parse($dates['end_date'])->endOfDay(),
+            ];
         }
 
         return match ($period) {
@@ -262,7 +271,6 @@ class ReportController extends Controller
             'week' => [now()->copy()->startOfWeek(), now()->copy()->endOfWeek()],
             'year' => [now()->copy()->startOfYear(), now()->copy()->endOfYear()],
             'month' => [now()->copy()->startOfMonth(), now()->copy()->endOfMonth()],
-            default => [now()->copy()->startOfMonth(), now()->copy()->endOfMonth()],
         };
     }
 }

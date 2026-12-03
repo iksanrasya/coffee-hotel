@@ -1,0 +1,174 @@
+Project coffee_hotel {
+  database_type: 'MySQL'
+}
+
+Enum user_role {
+  admin
+  cashier
+  buyer
+}
+
+Enum category_type {
+  menu
+  expense
+}
+
+Enum sales_session_status {
+  pending
+  active
+  closed
+}
+
+Enum pickup_slot {
+  first_break
+  second_break
+}
+
+Table users {
+  id bigint [pk, increment]
+  name varchar(255)
+  email varchar(255) [unique]
+  email_verified_at timestamp [null]
+  password varchar(255)
+  remember_token varchar(100) [null]
+  role user_role [not null, default: 'buyer']
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    role
+  }
+}
+
+Table categories {
+  id bigint [pk, increment]
+  name varchar(255)
+  type category_type [not null, default: 'menu']
+  created_at timestamp [null]
+  updated_at timestamp [null]
+}
+
+Table menus {
+  id bigint [pk, increment]
+  category_id bigint [not null]
+  name varchar(255)
+  price decimal(15, 2)
+  is_active boolean [not null, default: true]
+  image_path varchar(255) [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+}
+
+Table sales_sessions {
+  id bigint [pk, increment]
+  attendant_name varchar(255)
+  user_id bigint [null]
+  started_at datetime
+  ended_at datetime [null]
+  status sales_session_status [not null, default: 'pending']
+  actual_cash decimal(15, 2) [null]
+  system_revenue decimal(15, 2) [not null, default: 0]
+  total_expense decimal(15, 2) [not null, default: 0]
+  cash_difference decimal(15, 2) [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+}
+
+Table session_menus {
+  id bigint [pk, increment]
+  sales_session_id bigint [not null]
+  menu_id bigint [not null]
+  menu_name varchar(255)
+  price decimal(15, 2)
+  initial_stock int
+  sold_quantity int [not null, default: 0]
+  remaining_stock int
+  created_at timestamp [null]
+  updated_at timestamp [null]
+}
+
+Table sales {
+  id bigint [pk, increment]
+  sales_session_id bigint [not null]
+  session_menu_id bigint [not null]
+  order_item_id bigint [null, unique]
+  quantity int
+  price decimal(15, 2)
+  subtotal decimal(15, 2)
+  sold_at datetime
+  created_at timestamp [null]
+  updated_at timestamp [null]
+}
+
+Table expenses {
+  id bigint [pk, increment]
+  category_id bigint [not null]
+  sales_session_id bigint [null]
+  description varchar(255)
+  amount decimal(15, 2)
+  expense_date date
+  proof_image varchar(255) [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (expense_date, category_id)
+  }
+}
+
+Table orders {
+  id bigint [pk, increment]
+  order_number varchar(255) [null, unique]
+  user_id bigint [not null]
+  sales_session_id bigint [null]
+  pickup_at datetime [null]
+  pickup_slot pickup_slot [null]
+  status varchar(255) [not null, default: 'pending']
+  payment_status varchar(255) [not null, default: 'unpaid']
+  total decimal(15, 2)
+  notes text [null]
+  confirmed_at datetime [null]
+  ready_at datetime [null]
+  picked_up_at datetime [null]
+  cancelled_at datetime [null]
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    status
+    (user_id, created_at)
+    (status, pickup_at)
+  }
+}
+
+Table order_items {
+  id bigint [pk, increment]
+  order_id bigint [not null]
+  menu_id bigint [null]
+  session_menu_id bigint [null]
+  menu_name varchar(255)
+  unit_price decimal(15, 2)
+  quantity int
+  subtotal decimal(15, 2)
+  created_at timestamp [null]
+  updated_at timestamp [null]
+
+  indexes {
+    (order_id, menu_id) [unique]
+  }
+}
+
+Ref: menus.category_id > categories.id [delete: cascade]
+Ref: sales_sessions.user_id > users.id [delete: set null]
+Ref: session_menus.sales_session_id > sales_sessions.id [delete: cascade]
+Ref: session_menus.menu_id > menus.id [delete: cascade]
+Ref: sales.sales_session_id > sales_sessions.id [delete: cascade]
+Ref: sales.session_menu_id > session_menus.id [delete: cascade]
+Ref: sales.order_item_id - order_items.id [delete: set null]
+Ref: expenses.category_id > categories.id [delete: restrict]
+Ref: expenses.sales_session_id > sales_sessions.id [delete: set null]
+Ref: orders.user_id > users.id [delete: restrict]
+Ref: orders.sales_session_id > sales_sessions.id [delete: set null]
+Ref: order_items.order_id > orders.id [delete: cascade]
+Ref: order_items.menu_id > menus.id [delete: set null]
+Ref: order_items.session_menu_id > session_menus.id [delete: set null]

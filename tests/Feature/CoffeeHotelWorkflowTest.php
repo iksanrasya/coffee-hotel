@@ -23,16 +23,16 @@ class CoffeeHotelWorkflowTest extends TestCase
         $this->actingAs($admin);
 
         $menuCategory = Category::create([
-            'name' => 'Kategori Workflow ' . uniqid(),
+            'name' => 'Kategori Workflow '.uniqid(),
             'type' => 'menu',
         ]);
         $expenseCategory = Category::create([
-            'name' => 'Pengeluaran Workflow ' . uniqid(),
+            'name' => 'Pengeluaran Workflow '.uniqid(),
             'type' => 'expense',
         ]);
 
         $this->post(route('menus.store'), [
-            'name' => 'Menu Workflow ' . uniqid(),
+            'name' => 'Menu Workflow '.uniqid(),
             'category_id' => $menuCategory->id,
             'price' => 25000,
         ])->assertRedirect();
@@ -110,7 +110,10 @@ class CoffeeHotelWorkflowTest extends TestCase
         $this->assertSame('2000.00', $closedSession->cash_difference);
 
         $this->actingAs($admin);
-        $this->get(route('dashboard'))->assertOk()->assertSee('Coffee Hotel');
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Coffee Hotel')
+            ->assertSee(now()->locale('id')->isoFormat('dddd, D MMMM YYYY'));
         $this->get(route('reports.index'))->assertOk()->assertSee('Laporan Keuangan');
 
         $export = $this->get(route('reports.export'))
@@ -147,5 +150,251 @@ class CoffeeHotelWorkflowTest extends TestCase
         } finally {
             unlink($temporaryFile);
         }
+    }
+
+    public function test_menu_and_expense_categories_must_match_their_resource_type(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $cashier = User::factory()->create(['role' => 'cashier']);
+        $menuCategory = Category::create([
+            'name' => 'Kategori Menu '.uniqid(),
+            'type' => 'menu',
+        ]);
+        $expenseCategory = Category::create([
+            'name' => 'Kategori Biaya '.uniqid(),
+            'type' => 'expense',
+        ]);
+        $menuName = 'Menu Kategori Invalid '.uniqid();
+        $expenseDescription = 'Biaya Kategori Invalid '.uniqid();
+
+        $this->actingAs($admin)->post(route('menus.store'), [
+            'name' => $menuName,
+            'category_id' => $expenseCategory->id,
+            'price' => 5000,
+        ])->assertSessionHasErrors([
+            'category_id' => 'Pilih kategori menu yang valid.',
+        ]);
+
+        $this->assertDatabaseMissing('menus', ['name' => $menuName]);
+
+        $this->actingAs($cashier)->post(route('expenses.store'), [
+            'category_id' => $menuCategory->id,
+            'description' => $expenseDescription,
+            'amount' => 1000,
+            'expense_date' => now()->toDateString(),
+        ])->assertSessionHasErrors([
+            'category_id' => 'Pilih kategori pengeluaran yang valid.',
+        ]);
+
+        $this->assertDatabaseMissing('expenses', ['description' => $expenseDescription]);
+    }
+
+    public function test_category_type_cannot_change_after_a_menu_or_expense_uses_it(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $menuCategory = Category::create([
+            'name' => 'Kategori Menu Terpakai '.uniqid(),
+            'type' => 'menu',
+        ]);
+        $expenseCategory = Category::create([
+            'name' => 'Kategori Biaya Terpakai '.uniqid(),
+            'type' => 'expense',
+        ]);
+        Menu::create([
+            'category_id' => $menuCategory->id,
+            'name' => 'Menu Terpakai '.uniqid(),
+            'price' => 5000,
+            'is_active' => true,
+        ]);
+        Expense::create([
+            'category_id' => $expenseCategory->id,
+            'description' => 'Biaya Terpakai '.uniqid(),
+            'amount' => 1000,
+            'expense_date' => now()->toDateString(),
+        ]);
+
+        $this->actingAs($admin)->put(route('categories.update', $menuCategory), [
+            'name' => $menuCategory->name,
+            'type' => 'expense',
+        ])->assertSessionHasErrors([
+            'type' => 'Jenis kategori tidak dapat diubah karena kategori sudah digunakan.',
+        ]);
+
+        $this->assertSame('menu', $menuCategory->fresh()->type);
+
+        $this->put(route('categories.update', $expenseCategory), [
+            'name' => $expenseCategory->name,
+            'type' => 'menu',
+        ])->assertSessionHasErrors([
+            'type' => 'Jenis kategori tidak dapat diubah karena kategori sudah digunakan.',
+        ]);
+
+        $this->assertSame('expense', $expenseCategory->fresh()->type);
+    }
+
+    public function test_cashier_cannot_start_a_session_without_active_menu_stock(): void
+    {
+        SalesSession::where('status', 'active')->update(['status' => 'closed']);
+
+        $cashier = User::factory()->create(['role' => 'cashier']);
+        $category = Category::create([
+            'name' => 'Kategori Sesi '.uniqid(),
+            'type' => 'menu',
+        ]);
+        $activeMenu = Menu::create([
+            'category_id' => $category->id,
+            'name' => 'Menu Stok Aktif '.uniqid(),
+            'price' => 5000,
+            'is_active' => true,
+        ]);
+        $inactiveMenu = Menu::create([
+            'category_id' => $category->id,
+            'name' => 'Menu Stok Nonaktif '.uniqid(),
+            'price' => 5000,
+            'is_active' => false,
+        ]);
+
+        $this->actingAs($cashier)->withSession(['_token' => str_repeat('a', 40)])
+            ->post(route('sessions.store'), [
+                '_token' => str_repeat('a', 40),
+                'attendant_name' => 'Kasir Uji',
+                'stocks' => [[
+                    'menu_id' => $activeMenu->id,
+                    'quantity' => 0,
+                ]],
+            ])->assertSessionHasErrors([
+                'stocks' => 'Masukkan stok lebih dari 0 untuk setidaknya satu menu.',
+            ]);
+
+        $this->assertDatabaseMissing('sales_sessions', ['user_id' => $cashier->id]);
+
+        $this->withSession(['_token' => str_repeat('a', 40)])
+            ->post(route('sessions.store'), [
+                '_token' => str_repeat('a', 40),
+                'attendant_name' => 'Kasir Uji',
+                'stocks' => [[
+                    'menu_id' => $inactiveMenu->id,
+                    'quantity' => 2,
+                ]],
+            ])->assertSessionHasErrors([
+                'stocks.0.menu_id' => 'Pilih menu yang masih aktif.',
+            ]);
+
+        $this->assertDatabaseMissing('sales_sessions', ['user_id' => $cashier->id]);
+
+        $this->withSession(['_token' => str_repeat('a', 40)])
+            ->post(route('sessions.store'), [
+                '_token' => str_repeat('a', 40),
+                'attendant_name' => 'Kasir Uji',
+                'stocks' => [[
+                    'menu_id' => $activeMenu->id,
+                    'quantity' => 3,
+                ]],
+            ])->assertRedirect(route('sessions.index'));
+
+        $session = SalesSession::where('user_id', $cashier->id)->firstOrFail();
+        $this->assertSame(3, $session->sessionMenus()->firstOrFail()->initial_stock);
+    }
+
+    public function test_cashier_can_provide_the_attendant_name_when_starting_a_session(): void
+    {
+        SalesSession::where('status', 'active')->update(['status' => 'closed']);
+
+        $cashier = User::factory()->create(['role' => 'cashier', 'name' => 'penjaga']);
+        $category = Category::create([
+            'name' => 'Kategori Kasir '.uniqid(),
+            'type' => 'menu',
+        ]);
+        $menu = Menu::create([
+            'category_id' => $category->id,
+            'name' => 'Menu Kasir '.uniqid(),
+            'price' => 5000,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($cashier)
+            ->get(route('sessions.index'))
+            ->assertOk()
+            ->assertSee('Nama penjaga kasir');
+
+        $this->withSession(['_token' => str_repeat('a', 40)])
+            ->post(route('sessions.store'), [
+                '_token' => str_repeat('a', 40),
+                'attendant_name' => 'Iksan',
+                'stocks' => [[
+                    'menu_id' => $menu->id,
+                    'quantity' => 2,
+                ]],
+            ])->assertRedirect(route('sessions.index'));
+
+        $this->assertDatabaseHas('sales_sessions', [
+            'attendant_name' => 'Iksan',
+            'user_id' => $cashier->id,
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_cashier_must_provide_an_attendant_name_to_start_a_session(): void
+    {
+        $cashier = User::factory()->create(['role' => 'cashier']);
+        $category = Category::create([
+            'name' => 'Kategori Nama Kasir '.uniqid(),
+            'type' => 'menu',
+        ]);
+        $menu = Menu::create([
+            'category_id' => $category->id,
+            'name' => 'Menu Nama Kasir '.uniqid(),
+            'price' => 5000,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($cashier)->withSession(['_token' => str_repeat('a', 40)])
+            ->post(route('sessions.store'), [
+                '_token' => str_repeat('a', 40),
+                'stocks' => [[
+                    'menu_id' => $menu->id,
+                    'quantity' => 2,
+                ]],
+            ])->assertSessionHasErrors([
+                'attendant_name' => 'Nama penjaga kasir wajib diisi.',
+            ]);
+
+        $this->assertDatabaseMissing('sales_sessions', ['user_id' => $cashier->id]);
+    }
+
+    public function test_report_period_and_custom_date_range_filters_work(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $today = now()->toDateString();
+        $todayLabel = now()->locale('id')->isoFormat('D MMM YYYY');
+        $customStart = now()->subDays(7);
+        $customEnd = now()->subDays(2);
+
+        $this->actingAs($admin)
+            ->get(route('reports.index', [
+                'period' => 'today',
+                'start_date' => '2020-01-01',
+                'end_date' => '2020-01-31',
+            ]))
+            ->assertOk()
+            ->assertSee($todayLabel.' - '.$todayLabel)
+            ->assertSee('value="'.$today.'"', false)
+            ->assertSee('Rentang khusus');
+
+        $this->get(route('reports.index', [
+            'period' => 'custom',
+            'start_date' => $customStart->toDateString(),
+            'end_date' => $customEnd->toDateString(),
+        ]))
+            ->assertOk()
+            ->assertSee(
+                $customStart->locale('id')->isoFormat('D MMM YYYY').' - '.$customEnd->locale('id')->isoFormat('D MMM YYYY')
+            );
+
+        $this->get(route('reports.index', [
+            'period' => 'custom',
+            'start_date' => $customEnd->toDateString(),
+            'end_date' => $customStart->toDateString(),
+        ]))->assertSessionHasErrors(['start_date', 'end_date']);
     }
 }

@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Menu;
 use App\Models\SalesSession;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -27,31 +29,52 @@ class SalesSessionController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
+            'attendant_name' => ['required', 'string', 'max:255'],
             'stocks' => ['required', 'array', 'min:1'],
-            'stocks.*.menu_id' => ['required', 'integer', 'distinct', 'exists:menus,id'],
+            'stocks.*.menu_id' => [
+                'required',
+                'integer',
+                'distinct',
+                Rule::exists('menus', 'id')->where('is_active', true),
+            ],
             'stocks.*.quantity' => ['required', 'integer', 'min:0', 'max:999999'],
+        ], [
+            'attendant_name.required' => 'Nama penjaga kasir wajib diisi.',
+            'stocks.*.menu_id.exists' => 'Pilih menu yang masih aktif.',
         ]);
 
+        if (! collect($validated['stocks'])->contains(fn (array $stock): bool => (int) $stock['quantity'] > 0)) {
+            throw ValidationException::withMessages([
+                'stocks' => 'Masukkan stok lebih dari 0 untuk setidaknya satu menu.',
+            ]);
+        }
+
         try {
-            DB::transaction(function () use ($validated) {
+            DB::transaction(function () use ($validated, $request) {
                 $active = SalesSession::where('status', 'active')->lockForUpdate()->exists();
                 if ($active) {
                     abort(422, 'Masih ada sesi aktif. Tutup sesi sebelum memulai sesi baru.');
                 }
 
                 $session = SalesSession::create([
-                    'attendant_name' => auth()->user()->name,
-                    'user_id' => auth()->id(),
+                    'attendant_name' => $validated['attendant_name'],
+                    'user_id' => $request->user()->id,
                     'started_at' => now(),
                     'status' => 'active',
                     'system_revenue' => 0,
                     'total_expense' => 0,
                 ]);
 
-                foreach ($validated['stocks'] as $stock) {
-                    $menu = Menu::whereKey($stock['menu_id'])->where('is_active', true)->first();
+                foreach ($validated['stocks'] as $stockIndex => $stock) {
+                    $menu = Menu::whereKey($stock['menu_id'])
+                        ->where('is_active', true)
+                        ->lockForUpdate()
+                        ->first();
+
                     if (! $menu) {
-                        continue;
+                        throw ValidationException::withMessages([
+                            "stocks.{$stockIndex}.menu_id" => 'Menu sudah tidak aktif. Muat ulang halaman.',
+                        ]);
                     }
 
                     $session->sessionMenus()->create([
@@ -64,7 +87,7 @@ class SalesSessionController extends Controller
                     ]);
                 }
             });
-        } catch (\Illuminate\Http\Exceptions\HttpResponseException $exception) {
+        } catch (HttpResponseException $exception) {
             throw $exception;
         }
 

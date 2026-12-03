@@ -7,7 +7,6 @@ use App\Models\Menu;
 use App\Models\Order;
 use App\Models\Sale;
 use App\Models\SalesSession;
-use App\Models\SessionMenu;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -22,7 +21,7 @@ class RoleBasedPickupOrderTest extends TestCase
 
         $this->post(route('register.store'), [
             'name' => 'Pembeli Uji',
-            'email' => 'buyer-' . uniqid() . '@example.test',
+            'email' => 'buyer-'.uniqid().'@example.test',
             'password' => 'strong-password',
             'password_confirmation' => 'strong-password',
             'role' => 'admin',
@@ -44,7 +43,7 @@ class RoleBasedPickupOrderTest extends TestCase
     {
         $cashier = User::factory()->create([
             'name' => 'Kasir Akun',
-            'email' => 'cashier-' . uniqid() . '@example.test',
+            'email' => 'cashier-'.uniqid().'@example.test',
             'password' => 'secure-pass-123',
             'role' => 'cashier',
         ]);
@@ -60,7 +59,7 @@ class RoleBasedPickupOrderTest extends TestCase
 
         $this->actingAs($admin)->post(route('staff.store'), [
             'name' => 'Kasir Baru',
-            'email' => 'new-cashier-' . uniqid() . '@example.test',
+            'email' => 'new-cashier-'.uniqid().'@example.test',
             'password' => 'secure-pass-456',
             'password_confirmation' => 'secure-pass-456',
         ])->assertRedirect();
@@ -161,6 +160,179 @@ class RoleBasedPickupOrderTest extends TestCase
         $this->assertSame(1, $session->sessionMenus()->value('remaining_stock'));
     }
 
+    public function test_buyer_can_choose_a_hot_or_cold_drink_and_the_choice_is_saved_with_the_order(): void
+    {
+        $category = Category::create(['name' => 'Minuman', 'type' => 'menu']);
+        $menu = Menu::create([
+            'category_id' => $category->id,
+            'name' => 'Matcha',
+            'price' => 18000,
+            'is_active' => true,
+        ]);
+        $coldDrink = Menu::create([
+            'category_id' => $category->id,
+            'name' => 'Coklat',
+            'price' => 16000,
+            'is_active' => true,
+        ]);
+        $buyer = User::factory()->create(['role' => 'buyer']);
+
+        $this->actingAs($buyer)->get(route('orders.index'))
+            ->assertOk()
+            ->assertSee('Pilih suhu')
+            ->assertSee('Dingin')
+            ->assertSee('Panas');
+
+        $this->actingAs($buyer)->post(route('orders.store'), [
+            'pickup_slot' => 'first_break',
+            'items' => [
+                $menu->id => [
+                    'menu_id' => $menu->id,
+                    'quantity' => 1,
+                    'variant' => 'panas',
+                ],
+                $coldDrink->id => [
+                    'menu_id' => $coldDrink->id,
+                    'quantity' => 1,
+                    'variant' => 'dingin',
+                ],
+            ],
+        ])->assertRedirect(route('orders.index'));
+
+        $order = Order::where('user_id', $buyer->id)->latest('id')->firstOrFail();
+        $this->assertSame(
+            ['Matcha (Panas)', 'Coklat (Dingin)'],
+            $order->items()->orderBy('id')->pluck('menu_name')->all()
+        );
+    }
+
+    public function test_buyer_can_submit_a_whole_number_quantity_with_decimal_format(): void
+    {
+        $category = Category::create(['name' => 'Makanan', 'type' => 'menu']);
+        $menu = Menu::create([
+            'category_id' => $category->id,
+            'name' => 'Risol Mayo',
+            'price' => 10000,
+            'is_active' => true,
+        ]);
+        $buyer = User::factory()->create(['role' => 'buyer']);
+
+        $this->actingAs($buyer)->post(route('orders.store'), [
+            'pickup_slot' => 'first_break',
+            'items' => [
+                $menu->id => [
+                    'menu_id' => $menu->id,
+                    'quantity' => '2.0',
+                ],
+            ],
+        ])->assertRedirect(route('orders.index'));
+
+        $order = Order::where('user_id', $buyer->id)->latest('id')->firstOrFail();
+        $this->assertSame(2, $order->items()->value('quantity'));
+    }
+
+    public function test_buyer_receives_a_clear_error_for_fractional_menu_quantity(): void
+    {
+        $category = Category::create(['name' => 'Makanan', 'type' => 'menu']);
+        $menu = Menu::create([
+            'category_id' => $category->id,
+            'name' => 'Risol Mayo',
+            'price' => 10000,
+            'is_active' => true,
+        ]);
+        $buyer = User::factory()->create(['role' => 'buyer']);
+
+        $this->actingAs($buyer)->post(route('orders.store'), [
+            'pickup_slot' => 'first_break',
+            'items' => [
+                $menu->id => [
+                    'menu_id' => $menu->id,
+                    'quantity' => '1.5',
+                ],
+            ],
+        ])->assertSessionHasErrors([
+            "items.{$menu->id}.quantity" => 'Jumlah menu harus berupa bilangan bulat.',
+        ]);
+
+        $this->assertDatabaseMissing('orders', ['user_id' => $buyer->id]);
+    }
+
+    public function test_buyer_must_choose_a_temperature_when_ordering_a_drink(): void
+    {
+        $category = Category::create(['name' => 'Minuman', 'type' => 'menu']);
+        $menu = Menu::create([
+            'category_id' => $category->id,
+            'name' => 'Kopi',
+            'price' => 15000,
+            'is_active' => true,
+        ]);
+        $buyer = User::factory()->create(['role' => 'buyer']);
+
+        $this->actingAs($buyer)->post(route('orders.store'), [
+            'pickup_slot' => 'first_break',
+            'items' => [
+                $menu->id => [
+                    'menu_id' => $menu->id,
+                    'quantity' => 1,
+                ],
+            ],
+        ])->assertSessionHasErrors("items.{$menu->id}.variant");
+
+        $this->assertDatabaseMissing('orders', ['user_id' => $buyer->id]);
+    }
+
+    public function test_buyer_cannot_submit_an_unsupported_drink_temperature(): void
+    {
+        $category = Category::create(['name' => 'Minuman', 'type' => 'menu']);
+        $menu = Menu::create([
+            'category_id' => $category->id,
+            'name' => 'Matcha',
+            'price' => 18000,
+            'is_active' => true,
+        ]);
+        $buyer = User::factory()->create(['role' => 'buyer']);
+
+        $this->actingAs($buyer)->post(route('orders.store'), [
+            'pickup_slot' => 'first_break',
+            'items' => [
+                $menu->id => [
+                    'menu_id' => $menu->id,
+                    'quantity' => 1,
+                    'variant' => 'hangat',
+                ],
+            ],
+        ])->assertSessionHasErrors([
+            "items.{$menu->id}.variant" => 'Pilih suhu minuman yang tersedia: panas atau dingin.',
+        ]);
+
+        $this->assertDatabaseMissing('orders', ['user_id' => $buyer->id]);
+    }
+
+    public function test_buyer_cannot_select_a_drink_temperature_for_food(): void
+    {
+        $category = Category::create(['name' => 'Makanan', 'type' => 'menu']);
+        $menu = Menu::create([
+            'category_id' => $category->id,
+            'name' => 'Risol Mayo',
+            'price' => 10000,
+            'is_active' => true,
+        ]);
+        $buyer = User::factory()->create(['role' => 'buyer']);
+
+        $this->actingAs($buyer)->post(route('orders.store'), [
+            'pickup_slot' => 'first_break',
+            'items' => [
+                $menu->id => [
+                    'menu_id' => $menu->id,
+                    'quantity' => 1,
+                    'variant' => 'panas',
+                ],
+            ],
+        ])->assertSessionHasErrors("items.{$menu->id}.variant");
+
+        $this->assertDatabaseMissing('orders', ['user_id' => $buyer->id]);
+    }
+
     public function test_cashier_order_page_escapes_buyer_names_and_order_notes(): void
     {
         [$menu, , $cashier] = $this->createMenuAndActiveSession(3);
@@ -188,12 +360,12 @@ class RoleBasedPickupOrderTest extends TestCase
     {
         $cashier = User::factory()->create(['role' => 'cashier', 'name' => 'Kasir Uji']);
         $category = Category::create([
-            'name' => 'Kategori Uji ' . uniqid(),
+            'name' => 'Kategori Uji '.uniqid(),
             'type' => 'menu',
         ]);
         $menu = Menu::create([
             'category_id' => $category->id,
-            'name' => 'Kopi Uji ' . uniqid(),
+            'name' => 'Kopi Uji '.uniqid(),
             'price' => 25000,
             'is_active' => true,
         ]);

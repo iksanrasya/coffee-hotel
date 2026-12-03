@@ -4,7 +4,7 @@
     <div class="topbar">
         <div>
             <h1>Ringkasan</h1>
-            <div class="muted">{{ now()->isoFormat('dddd, D MMMM YYYY') }}</div>
+            <div class="muted">{{ now()->locale('id')->isoFormat('dddd, D MMMM YYYY') }}</div>
         </div>
         <div class="badge {{ $activeSession ? 'badge-green' : 'badge-red' }}">
             {{ $activeSession ? 'Sesi aktif: ' . $activeSession->attendant_name : 'Tidak ada sesi aktif' }}</div>

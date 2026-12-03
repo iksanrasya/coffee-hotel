@@ -28,9 +28,14 @@
         }
 
         .sidebar {
+            position: sticky;
+            top: 0;
+            align-self: start;
             display: flex;
             flex-direction: column;
+            height: 100vh;
             min-height: 100vh;
+            overflow-y: auto;
             background: #dcebdc;
             padding: 28px 18px;
             border-right: 1px solid #cfdecf
@@ -77,47 +82,6 @@
 
         .sidebar-footer .btn {
             width: 100%
-        }
-
-        .shell-buyer {
-            display: block
-        }
-
-        .sidebar-buyer {
-            flex-direction: row;
-            align-items: center;
-            gap: 24px;
-            min-height: 0;
-            padding: 14px 28px;
-            border-right: 0;
-            border-bottom: 1px solid #cfdecf
-        }
-
-        .sidebar-buyer .brand {
-            margin: 0
-        }
-
-        .sidebar-buyer .nav {
-            display: flex;
-            align-items: center;
-            margin-left: auto
-        }
-
-        .sidebar-buyer .sidebar-footer {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin: 0;
-            padding: 0;
-            border: 0
-        }
-
-        .sidebar-buyer .sidebar-footer .btn {
-            width: auto
-        }
-
-        .buyer-bottom-nav {
-            display: none
         }
 
         .nav a {
@@ -638,7 +602,9 @@
                 position: sticky;
                 top: 0;
                 z-index: 20;
-                min-height: 0
+                height: auto;
+                min-height: 0;
+                overflow: visible
             }
 
             .nav {
@@ -661,73 +627,6 @@
         }
 
         @media(max-width:600px) {
-            .shell-buyer {
-                padding-bottom: calc(64px + env(safe-area-inset-bottom))
-            }
-
-            .sidebar-buyer {
-                gap: 10px;
-                flex-wrap: wrap;
-                padding: 12px 16px
-            }
-
-            .sidebar-buyer .brand {
-                gap: 8px;
-                font-size: 17px
-            }
-
-            .sidebar-buyer .brand-mark {
-                width: 36px;
-                height: 36px;
-                border-radius: 10px
-            }
-
-            .sidebar-buyer .nav {
-                display: none
-            }
-
-            .sidebar-buyer .sidebar-footer {
-                gap: 8px;
-                margin-left: auto;
-                font-size: 12px
-            }
-
-            .sidebar-buyer .sidebar-footer strong {
-                max-width: 100px;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap
-            }
-
-            .sidebar-buyer .sidebar-footer span {
-                display: none
-            }
-
-            .sidebar-buyer .sidebar-footer .btn {
-                padding: 8px 10px
-            }
-
-            .buyer-bottom-nav {
-                position: fixed;
-                inset: auto 0 0;
-                z-index: 30;
-                display: grid;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 4px;
-                padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-                border-top: 1px solid #e1e7e1;
-                background: #fff;
-                box-shadow: 0 -6px 20px rgba(31, 63, 43, .08)
-            }
-
-            .buyer-bottom-nav a {
-                text-align: center
-            }
-
-            .buyer-bottom-nav a:hover {
-                transform: translateY(-1px)
-            }
-
             .content-card {
                 overflow-x: auto
             }
@@ -758,11 +657,12 @@
             }
         }
     </style>
+    @stack('styles')
 </head>
 
 <body>
-    <div class="shell {{ auth()->user()->role === 'buyer' ? 'shell-buyer' : '' }}">
-        <aside class="sidebar {{ auth()->user()->role === 'buyer' ? 'sidebar-buyer' : '' }}">
+    <div class="shell">
+        <aside class="sidebar">
             <div class="brand">
                 <div class="brand-mark">CH</div><span>Coffee Hotel</span>
             </div>
@@ -802,14 +702,6 @@
                 </form>
             </div>
         </aside>
-        @if (auth()->user()->role === 'buyer')
-            <nav class="nav buyer-bottom-nav" aria-label="Navigasi pembeli">
-                <a class="{{ request()->routeIs('orders.index') ? 'active' : '' }}"
-                    href="{{ route('orders.index') }}">Pesan Menu</a>
-                <a class="{{ request()->routeIs('orders.show') ? 'active' : '' }}"
-                    href="{{ route('orders.index') }}#riwayat-pesanan">Pesanan Saya</a>
-            </nav>
-        @endif
         <main>
             @if (session('success'))
                 <div class="alert alert-success">{{ session('success') }}</div>
